@@ -54,7 +54,8 @@ export function setupPWA() {
   let hadController = !!navigator.serviceWorker.controller;
   navigator.serviceWorker.addEventListener("controllerchange", () => {
     if (!hadController) { hadController = true; return; }
-    reloadOnce();
+    // Fora da tela: recarrega sozinho. Na tela: a faixa "Nova versão" (AvisoVersaoNova) avisa.
+    if (document.visibilityState === "hidden") reloadOnce();
   });
 
   const updateSW = registerSW({
@@ -67,7 +68,7 @@ export function setupPWA() {
         const remote = await remoteBuildId();
         if (remote && remote !== __BUILD_ID__) {
           await registration.update().catch(() => {});
-          reloadOnce();
+          if (document.visibilityState === "hidden") reloadOnce();
         }
       };
       void check();
