@@ -23,7 +23,7 @@ export default defineConfig(() => ({
       overlay: false,
     },
   },
-  define: { __BUILD_ID__: JSON.stringify(BUILD_ID) },
+  define: { __BUILD_ID__: JSON.stringify(BUILD_ID), __APP_VERSION__: JSON.stringify(BUILD_ID) },
   plugins: [
     react(),
     versionJson(),
