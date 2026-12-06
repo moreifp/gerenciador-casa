@@ -15,3 +15,7 @@
 ## Banco: fonte da verdade
 - O schema do banco é versionado em **`supabase/migrations/`** (é o que o Supabase aplica). A pasta `drizzle/` (schema + migrations 0001–0008) é da fase Lovable e ficou como **histórico**: não gerar migrations novas por lá nem rodar `drizzle-kit push`.
 - Login: só Google, Apple e código por WhatsApp (`send-otp-whatsapp`/`verify-otp`). As telas e rotas de e-mail/senha saíram em 24/10/2026.
+
+## Controle Despesas (pasta `controle-despesas/`)
+- É outro app (notas fiscais da casa, https://despesas.evoque.global), guardado aqui desde 06/12/2026. Usa este mesmo Supabase com o prefixo `despesas`, mas tem `package.json`, build e publicação próprios. Regras em `controle-despesas/CLAUDE.md`.
+- O build, o lint e os testes da raiz não entram nessa pasta. Mexer no Gerenciador não exige mexer nela, e vice-versa.

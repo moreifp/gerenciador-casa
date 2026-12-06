@@ -1,0 +1,10 @@
+// Controle Despesas no Cloudflare Workers: só arquivos estáticos (SPA), sem servidor.
+// Banco, login, arquivos e funções ficam no Supabase do gerenciador-casa (tabela despesas_notas).
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "controle-despesas",
+  "compatibility_date": "2026-10-01",
+  "assets": { "directory": "./dist", "not_found_handling": "single-page-application" },
+  "routes": [{ "pattern": "despesas.evoque.global", "custom_domain": true }],
+  "observability": { "enabled": true }
+}
