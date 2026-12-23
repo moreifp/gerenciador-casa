@@ -186,7 +186,7 @@ export default function TaskForm({ initialTask }: { initialTask?: Task }) {
               </PopoverContent>
             </Popover>
           </div>
-          <p className="text-sm text-muted-foreground">{sendLabel}</p>
+          {sendHour !== null && <p className="text-sm text-muted-foreground">{sendLabel}</p>}
           <Button type="button" variant="outline" onClick={() => setRepeatOpen(v => !v)} aria-expanded={repeatOpen} className="gap-2"><Repeat2 className="h-6 w-6" /> Repetir{recurrenceType !== 'none' ? ' · ' + ({ daily: 'Diária', weekly: 'Semanal', monthly: 'Mensal' } as Record<string, string>)[recurrenceType] : ''}</Button>
           {repeatOpen && <div className="space-y-3">
             <Select value={recurrenceType} onValueChange={v => setRecurrenceType(v as Recurrence)}><SelectTrigger aria-label="Recorrência"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="none">Sem repetição</SelectItem><SelectItem value="daily">Diária</SelectItem><SelectItem value="weekly">Semanal</SelectItem><SelectItem value="monthly">Mensal</SelectItem></SelectContent></Select>
