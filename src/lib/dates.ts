@@ -10,8 +10,8 @@ export function spDate(d: Date | string = new Date()): string {
 
 export const spToday = () => spDate();
 
-/** Hora cheia (0–23) em São Paulo agora. */
-export const spHour = (d: Date = new Date()) => Number(new Intl.DateTimeFormat('en-US', { timeZone: HOUSE_TZ, hour: '2-digit', hourCycle: 'h23' }).format(d));
+/** HH:MM em São Paulo agora. */
+export const spTime = (d: Date = new Date()) => new Intl.DateTimeFormat('en-GB', { timeZone: HOUSE_TZ, hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(d);
 
 /** Whole days a YYYY-MM-DD due date is behind `today` (0 if not late). */
 export function daysLate(due: string | null, today = spToday()): number {

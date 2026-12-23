@@ -4,7 +4,7 @@ import { Archive, CalendarDays, Camera, Clock, Repeat2, X } from 'lucide-react';
 import { format } from 'date-fns';
 import { useApp, type Task } from '@/lib/context';
 import { useAuth } from '@/lib/auth';
-import { spHour, spToday } from '@/lib/dates';
+import { spTime, spToday } from '@/lib/dates';
 import { profileInitials } from '@/lib/initials';
 import { assignmentChanges } from '@/lib/assignmentChanges';
 import { supabase } from '@/integrations/supabase/client';
@@ -22,7 +22,14 @@ import { toast } from 'sonner';
 const DAYS = ['D', 'S', 'T', 'Q', 'Q', 'S', 'S'];
 type Recurrence = 'none' | 'daily' | 'weekly' | 'monthly';
 // Horários de envio pelo WhatsApp (janela das 07h às 19h).
-const HOURS = [7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18];
+const FIRST_TIME = '07:00';
+const LAST_TIME = '18:55';
+/** Arredonda para 5 em 5 minutos (a fila de envio roda de 5 em 5) e segura dentro da janela das 07h às 19h. */
+const tidyTime = (v: string) => {
+  const [h, m] = v.split(':').map(Number);
+  const t = `${String(h).padStart(2, '0')}:${String(Math.floor(m / 5) * 5).padStart(2, '0')}`;
+  return t < FIRST_TIME ? FIRST_TIME : t > LAST_TIME ? LAST_TIME : t;
+};
 const RED = '!bg-[#DE0D18] !text-white !border-[#DE0D18]';
 const tomorrow = () => {
   const [y, m, d] = spToday().split('-').map(Number);
@@ -45,8 +52,7 @@ export default function TaskForm({ initialTask }: { initialTask?: Task }) {
   const [repeatOpen, setRepeatOpen] = useState(initialTask?.recurrence_type !== undefined && initialTask.recurrence_type !== 'none');
   const [datePickerOpen, setDatePickerOpen] = useState(false);
   // Horário de envio: null = padrão (hoje sai na hora; amanhã e calendário saem às 7h).
-  const [sendHour, setSendHour] = useState<number | null>(initialTask?.send_time ? Number(initialTask.send_time.slice(0, 2)) : null);
-  const [timePickerOpen, setTimePickerOpen] = useState(false);
+  const [sendTime, setSendTime] = useState<string | null>(initialTask?.send_time ? initialTask.send_time.slice(0, 5) : null);
   const [existingAudio, setExistingAudio] = useState(initialTask?.audio_url ?? null);
   const [audioBlob, setAudioBlob] = useState<Blob | null>(null);
   const [audioTranscription, setAudioTranscription] = useState(initialTask?.audio_transcription ?? '');
@@ -57,10 +63,10 @@ export default function TaskForm({ initialTask }: { initialTask?: Task }) {
   const photoPreview = photoFile ? URL.createObjectURL(photoFile) : existingPhoto;
   const people = employees.filter(e => e.full_name || e.id === user?.id);
   const today = spToday();
-  const hourNow = spHour();
-  const hourPassed = (h: number) => dueDate < today || (dueDate === today && h <= hourNow);
-  const sendsNow = dueDate < today || (dueDate === today && (sendHour === null || hourPassed(sendHour)));
-  const sendLabel = sendsNow ? 'Envia agora' : `Envia ${dueDate === today ? 'hoje' : dueDate === tomorrow() ? 'amanhã' : format(new Date(dueDate + 'T12:00:00'), 'dd/MM/yyyy')} às ${sendHour ?? 7}h`;
+  const timeNow = spTime();
+  const timePassed = (t: string) => dueDate < today || (dueDate === today && t <= timeNow);
+  const sendsNow = dueDate < today || (dueDate === today && (sendTime === null || timePassed(sendTime)));
+  const sendLabel = sendsNow ? 'Envia agora' : `Envia ${dueDate === today ? 'hoje' : dueDate === tomorrow() ? 'amanhã' : format(new Date(dueDate + 'T12:00:00'), 'dd/MM/yyyy')} às ${sendTime ?? FIRST_TIME}`;
   const selectedNames = people.filter(e => assigneeIds.includes(e.id)).map(e => e.full_name?.split(/\s+/)[0] ?? 'Sem nome');
 
   const handleTranscription = (text: string) => {
@@ -84,7 +90,7 @@ export default function TaskForm({ initialTask }: { initialTask?: Task }) {
       const payload = {
         title: title.trim(), description: null, type: recurrenceType === 'none' ? 'one_off' as const : 'routine' as const,
         priority: 'medium' as const, due_date: dueDate, is_shared: false,
-        send_time: sendHour === null ? null : `${String(sendHour).padStart(2, '0')}:00`,
+        send_time: sendTime ? tidyTime(sendTime) : null,
         recurrence_type: recurrenceType, recurrence_days: recurrenceType === 'weekly' ? recurrenceDays : [],
         image_urls: photoUrl ? [photoUrl] : [], audio_url: audioUrl,
         audio_transcription: audioUrl ? audioTranscription || null : null,
@@ -156,8 +162,8 @@ export default function TaskForm({ initialTask }: { initialTask?: Task }) {
 
         <section className="space-y-3">
           <Label>Quando</Label>
-          <div className="grid grid-cols-[1fr_1fr_4rem_4rem] gap-2">
-            <Button type="button" variant="outline" onClick={() => { setDueDate(spToday()); setDatePickerOpen(false); if (sendHour !== null && sendHour <= hourNow) setSendHour(null); }} className={cn('min-w-0 px-1', dueDate === spToday() && '!bg-[#DE0D18] !text-white !border-[#DE0D18]')}>Hoje</Button>
+          <div className="grid grid-cols-[1fr_1fr_4rem_4.5rem] gap-2">
+            <Button type="button" variant="outline" onClick={() => { setDueDate(spToday()); setDatePickerOpen(false); if (sendTime !== null && sendTime <= timeNow) setSendTime(null); }} className={cn('min-w-0 px-1', dueDate === spToday() && '!bg-[#DE0D18] !text-white !border-[#DE0D18]')}>Hoje</Button>
             <Button type="button" variant="outline" onClick={() => { setDueDate(tomorrow()); setDatePickerOpen(false); }} className={cn('min-w-0 px-1', dueDate === tomorrow() && '!bg-[#DE0D18] !text-white !border-[#DE0D18]')}>Amanhã</Button>
             <Popover open={datePickerOpen} onOpenChange={setDatePickerOpen}>
               <PopoverTrigger asChild>
@@ -175,18 +181,15 @@ export default function TaskForm({ initialTask }: { initialTask?: Task }) {
                 />
               </PopoverContent>
             </Popover>
-            <Popover open={timePickerOpen} onOpenChange={setTimePickerOpen}>
-              <PopoverTrigger asChild>
-                <Button type="button" variant="outline" aria-label="Escolher horário de envio" title="Escolher horário de envio" className={cn('min-w-0 px-1', sendHour !== null && RED)}>{sendHour !== null ? `${sendHour}h` : <Clock className="h-6 w-6" />}</Button>
-              </PopoverTrigger>
-              <PopoverContent className="w-72 p-3 pointer-events-auto" align="end">
-                <div className="grid grid-cols-4 gap-2">
-                  {HOURS.map(h => <Button key={h} type="button" variant="outline" disabled={hourPassed(h)} aria-pressed={sendHour === h} onClick={() => { setSendHour(sendHour === h ? null : h); setTimePickerOpen(false); }} className={cn('min-w-0 h-14 px-0 text-[18px] font-bold', sendHour === h && RED)}>{h}h</Button>)}
-                </div>
-              </PopoverContent>
-            </Popover>
+            {/* Horário de envio: o seletor nativo (rodinha hh:mm no iPhone) fica por cima do botão. Padrão 07:00; hoje sem horário = envia na hora. */}
+            <Button type="button" variant="outline" asChild className={cn('relative min-w-0 px-1 text-[18px] font-bold', sendTime !== null && RED)}>
+              <label>
+                {sendTime ?? (dueDate > today ? FIRST_TIME : <Clock className="h-6 w-6" />)}
+                <input type="time" step={300} min={FIRST_TIME} max={LAST_TIME} aria-label="Horário de envio" title="Horário de envio" className="absolute inset-0 h-full w-full cursor-pointer opacity-0" value={sendTime ?? (dueDate > today ? FIRST_TIME : '')} onChange={e => { const v = e.target.value || null; setSendTime(v === FIRST_TIME && dueDate > today ? null : v); }} onBlur={() => setSendTime(t => { const v = t ? tidyTime(t) : null; return v === FIRST_TIME && dueDate > today ? null : v; })} />
+              </label>
+            </Button>
           </div>
-          {sendHour !== null && <p className="text-sm text-muted-foreground">{sendLabel}</p>}
+          {sendTime !== null && <p className="text-sm text-muted-foreground">{sendLabel}</p>}
           <Button type="button" variant="outline" onClick={() => setRepeatOpen(v => !v)} aria-expanded={repeatOpen} className="gap-2"><Repeat2 className="h-6 w-6" /> Repetir{recurrenceType !== 'none' ? ' · ' + ({ daily: 'Diária', weekly: 'Semanal', monthly: 'Mensal' } as Record<string, string>)[recurrenceType] : ''}</Button>
           {repeatOpen && <div className="space-y-3">
             <Select value={recurrenceType} onValueChange={v => setRecurrenceType(v as Recurrence)}><SelectTrigger aria-label="Recorrência"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="none">Sem repetição</SelectItem><SelectItem value="daily">Diária</SelectItem><SelectItem value="weekly">Semanal</SelectItem><SelectItem value="monthly">Mensal</SelectItem></SelectContent></Select>
