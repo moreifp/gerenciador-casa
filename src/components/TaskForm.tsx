@@ -23,12 +23,10 @@ const DAYS = ['D', 'S', 'T', 'Q', 'Q', 'S', 'S'];
 type Recurrence = 'none' | 'daily' | 'weekly' | 'monthly';
 // Horários de envio pelo WhatsApp (janela das 07h às 19h).
 const FIRST_TIME = '07:00';
-const LAST_TIME = '18:55';
-/** Arredonda para 5 em 5 minutos (a fila de envio roda de 5 em 5) e segura dentro da janela das 07h às 19h. */
+/** Arredonda para 5 em 5 minutos (a fila de envio roda de 5 em 5). Qualquer hora do dia vale. */
 const tidyTime = (v: string) => {
   const [h, m] = v.split(':').map(Number);
-  const t = `${String(h).padStart(2, '0')}:${String(Math.floor(m / 5) * 5).padStart(2, '0')}`;
-  return t < FIRST_TIME ? FIRST_TIME : t > LAST_TIME ? LAST_TIME : t;
+  return `${String(h).padStart(2, '0')}:${String(Math.floor(m / 5) * 5).padStart(2, '0')}`;
 };
 const RED = '!bg-[#DE0D18] !text-white !border-[#DE0D18]';
 const tomorrow = () => {
@@ -185,7 +183,7 @@ export default function TaskForm({ initialTask }: { initialTask?: Task }) {
             <Button type="button" variant="outline" asChild className={cn('relative min-w-0 px-1 text-[18px] font-bold', sendTime !== null && RED)}>
               <label>
                 {sendTime ?? (dueDate > today ? FIRST_TIME : <Clock className="h-6 w-6" />)}
-                <input type="time" step={300} min={FIRST_TIME} max={LAST_TIME} aria-label="Horário de envio" title="Horário de envio" className="absolute inset-0 h-full w-full cursor-pointer opacity-0" value={sendTime ?? (dueDate > today ? FIRST_TIME : '')} onChange={e => { const v = e.target.value || null; setSendTime(v === FIRST_TIME && dueDate > today ? null : v); }} onBlur={() => setSendTime(t => { const v = t ? tidyTime(t) : null; return v === FIRST_TIME && dueDate > today ? null : v; })} />
+                <input type="time" step={300} aria-label="Horário de envio" title="Horário de envio" className="absolute inset-0 h-full w-full cursor-pointer opacity-0" value={sendTime ?? (dueDate > today ? FIRST_TIME : '')} onChange={e => { const v = e.target.value || null; setSendTime(v === FIRST_TIME && dueDate > today ? null : v); }} onBlur={() => setSendTime(t => { const v = t ? tidyTime(t) : null; return v === FIRST_TIME && dueDate > today ? null : v; })} />
               </label>
             </Button>
           </div>
