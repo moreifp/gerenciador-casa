@@ -30,14 +30,25 @@ Deno.serve(async (req) => {
     if (!force) { const denied = await requireCronOrAdmin(req); if (denied) return denied; }
     if (!force && isQuietNow()) return json({ sent: 0, message: "Fora da janela 07h–19h" });
     let q = db.from("whatsapp_messages")
-      .select("id, phone, message, audio_url, image_url").eq("status", "queued");
+      .select("id, phone, message, audio_url, image_url, kind, task_id").eq("status", "queued");
     if (!force) q = q.lte("scheduled_for", new Date().toISOString());
     if (force && typeof body.id === "string") q = q.eq("id", body.id);
     const { data: rows, error } = await q.order("created_at", { ascending: true }).limit(200);
     if (error) throw error;
     let sent = 0, failed = 0;
     const results: unknown[] = [];
+    // Tarefa agendada que foi concluída ou arquivada antes da hora: não manda mais.
+    const taskIds = [...new Set((rows || []).filter((m) => m.kind === "task_assigned" && m.task_id).map((m) => m.task_id))];
+    const { data: closed } = taskIds.length
+      ? await db.from("tasks").select("id").in("id", taskIds).or("is_archived.eq.true,status.eq.completed")
+      : { data: [] };
+    const closedIds = new Set((closed || []).map((t) => t.id));
     for (const m of rows || []) {
+      if (m.kind === "task_assigned" && m.task_id && closedIds.has(m.task_id)) {
+        await db.from("whatsapp_messages").delete().eq("id", m.id).eq("status", "queued");
+        results.push({ id: m.id, ok: false, skipped: "tarefa concluída ou arquivada" });
+        continue;
+      }
       const r = await deliver(m.phone, m.message);
       const { data: updated } = await db.from("whatsapp_messages").update(
         r.ok ? { status: "sent", zapi_message_id: r.id ?? null } : { status: "failed", error: r.error },

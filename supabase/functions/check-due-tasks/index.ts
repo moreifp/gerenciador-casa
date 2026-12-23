@@ -1,6 +1,6 @@
 import { requireCronOrAdmin } from "../_shared/guard.ts";
 import {
-  adminClient, alreadySent, corsHeaders, json, sendWhatsApp, spToday, taskLink,
+  adminClient, alreadySent, corsHeaders, json, pendingSendTaskIds, sendWhatsApp, spToday, taskLink,
 } from "../_shared/whatsapp.ts";
 
 Deno.serve(async (req) => {
@@ -11,10 +11,13 @@ Deno.serve(async (req) => {
     const db = adminClient();
     const tomorrowStr = spToday(1);
 
-    const { data: tasks, error: tasksError } = await db
+    const { data: allTasks, error: tasksError } = await db
       .from("tasks").select("id, title")
       .eq("due_date", tomorrowStr).eq("is_archived", false).neq("status", "completed");
     if (tasksError) throw tasksError;
+    // Tarefa que o funcionário ainda vai receber (envio agendado) não entra no lembrete.
+    const pending = await pendingSendTaskIds(db);
+    const tasks = (allTasks || []).filter((t) => !pending.has(t.id));
     if (!tasks?.length) return json({ message: "No tasks due tomorrow" });
 
     const { data: assigns } = await db.from("task_assignees").select("task_id, user_id").in("task_id", tasks.map((t) => t.id));

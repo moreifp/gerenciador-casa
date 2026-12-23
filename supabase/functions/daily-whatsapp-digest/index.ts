@@ -1,6 +1,6 @@
 import { requireCronOrAdmin } from "../_shared/guard.ts";
 import {
-  adminClient, alreadySent, corsHeaders, getAdmins, json, sendWhatsApp, spToday, taskLink,
+  adminClient, alreadySent, corsHeaders, getAdmins, json, pendingSendTaskIds, sendWhatsApp, spToday, taskLink,
 } from "../_shared/whatsapp.ts";
 
 // body: { kind: "admin_overdue" | "employee_today" }
@@ -46,9 +46,12 @@ Deno.serve(async (req) => {
     }
 
     if (kind === "employee_today") {
-      const { data: tasks } = await db.from("tasks")
+      const { data: allTasks } = await db.from("tasks")
         .select("id, title").eq("due_date", today).eq("is_archived", false).neq("status", "completed");
-      if (!tasks?.length) return json({ sent: 0 });
+      // Tarefa com envio agendado para mais tarde hoje só aparece para o funcionário na hora marcada.
+      const pending = await pendingSendTaskIds(db);
+      const tasks = (allTasks || []).filter((t) => !pending.has(t.id));
+      if (!tasks.length) return json({ sent: 0 });
       const { data: assigns } = await db.from("task_assignees").select("task_id, user_id").in("task_id", tasks.map((t) => t.id));
       const byUser = new Map<string, string[]>();
       for (const a of assigns || []) {

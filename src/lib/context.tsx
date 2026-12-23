@@ -23,6 +23,8 @@ export interface Task {
   type: 'routine' | 'one_off';
   priority: 'low' | 'medium' | 'high';
   due_date: string | null;
+  /** Horário de envio pelo WhatsApp (HH:MM:SS, São Paulo). null = padrão. */
+  send_time?: string | null;
   status: 'pending' | 'in_progress' | 'completed' | 'blocked';
   recurrence_type: 'none' | 'daily' | 'weekly' | 'monthly' | 'custom';
   recurrence_days: number[];

@@ -1,6 +1,6 @@
 import { requireCronOrAdmin } from "../_shared/guard.ts";
 import { adminClient, corsHeaders, json, sendWhatsApp, spToday } from "../_shared/whatsapp.ts";
-import { assignmentMessage } from '../_shared/assignment-message.ts';
+import { assignmentMessage, taskSendAt } from '../_shared/assignment-message.ts';
 
 function lastDayOfMonth(y: number, m: number) {
   return new Date(Date.UTC(y, m, 0)).getUTCDate(); // m is 1-based
@@ -63,7 +63,7 @@ Deno.serve(async (req) => {
         reopened += count;
         try {
           const [{ data: task }, { data: assignees }] = await Promise.all([
-            db.from('tasks').select('title, audio_url, image_urls, created_by').eq('id', t.id).maybeSingle(),
+            db.from('tasks').select('title, send_time, audio_url, image_urls, created_by').eq('id', t.id).maybeSingle(),
             db.from('task_assignees').select('user_id').eq('task_id', t.id),
           ]);
           if (task && assignees?.length) {
@@ -74,6 +74,7 @@ Deno.serve(async (req) => {
             for (const p of people ?? []) await sendWhatsApp(db, {
               phone: p.phone, user_id: p.id, task_id: t.id, kind: 'task_assigned', ref_id: `${t.id}:${today}`,
               message: assignmentMessage(task.title, today, sender?.full_name ?? 'Admin', today), audio_url: task.audio_url, image_url: task.image_urls?.[0] ?? null,
+              scheduled_for: taskSendAt(today, task.send_time, today, Date.now()),
             });
           }
         } catch (notifyError) { console.error('Recurring task WhatsApp failed:', notifyError); }

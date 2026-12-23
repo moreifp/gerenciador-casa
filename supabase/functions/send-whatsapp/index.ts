@@ -1,8 +1,8 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import {
-  adminClient, alreadySent, corsHeaders, getAdmins, json, sendWhatsApp, spToday, taskLink,
+  adminClient, alreadySent, corsHeaders, getAdmins, isQuietNow, json, nextWindowStart, sendWhatsApp, spToday, taskLink,
 } from "../_shared/whatsapp.ts";
-import { assignmentMessage } from '../_shared/assignment-message.ts';
+import { assignmentMessage, taskSendAt } from '../_shared/assignment-message.ts';
 
 async function getCaller(req: Request) {
   const authHeader = req.headers.get("Authorization");
@@ -92,6 +92,7 @@ Deno.serve(async (req) => {
     const { data: isAdmin } = await db.rpc('has_role', { _user_id: callerId, _role: 'admin' });
     if (!isAdmin) return json({ error: 'Forbidden' }, 403);
     if (body.resend !== undefined && body.resend !== true) return json({ error: 'Invalid resend' }, 400);
+    if (body.sync !== undefined && body.sync !== true) return json({ error: 'Invalid sync' }, 400);
     // Editing can target only a subset. Confirm current assignment server-side.
     const recipientIds = body.recipient_ids;
     if (recipientIds !== undefined) {
@@ -100,25 +101,44 @@ Deno.serve(async (req) => {
       }
     }
 
-    const { data: task } = await db.from("tasks").select("title, due_date, audio_url, image_urls, created_by").eq("id", task_id).single();
+    const { data: task } = await db.from("tasks").select("title, due_date, send_time, audio_url, image_urls, created_by").eq("id", task_id).single();
     if (!task) return json({ error: "Task not found" }, 404);
 
     const { data: assignees } = await db.from("task_assignees").select("user_id").eq("task_id", task_id);
-    const targets = recipientIds === undefined ? assignees : (assignees ?? []).filter(a => recipientIds.includes(a.user_id));
-    if (!targets?.length) return json({ success: true, sent: 0, failed: 0, message: "No assignees" });
+    const { data: sender } = await db.from('profiles').select('full_name').eq('id', task.created_by ?? callerId).maybeSingle();
 
-    const [{ data: profiles }, { data: sender }] = await Promise.all([
-      db.from('profiles').select('id, phone').in('id', targets.map(a => a.user_id)),
-      db.from('profiles').select('full_name').eq('id', task.created_by ?? callerId).maybeSingle(),
-    ]);
-    const msg = assignmentMessage(task.title, task.due_date, sender?.full_name ?? 'Admin', spToday());
+    // Hoje sai na hora; amanhã em diante sai às 07h do dia (ou no horário escolhido). Reenviar sai sempre na hora.
+    const today = spToday();
+    const sendAt = body.resend ? null : taskSendAt(task.due_date, task.send_time, today, Date.now());
+    const msg = assignmentMessage(task.title, task.due_date, sender?.full_name ?? 'Admin', sendAt ? task.due_date : today);
     const ref = `${task_id}:${task.due_date ?? 'sem-data'}`;
+    const audio_url = task.audio_url ?? null;
+    const image_url = task.image_urls?.[0] ?? null;
+
+    // Edição: acerta as mensagens que ainda estão agendadas (texto, data/horário novos; tira quem saiu da tarefa).
+    if (body.sync === true) {
+      const current = (assignees ?? []).map(a => a.user_id);
+      const { data: queued } = await db.from('whatsapp_messages').select('id, user_id')
+        .eq('task_id', task_id).eq('kind', 'task_assigned').eq('status', 'queued');
+      const gone = (queued ?? []).filter(q => !current.includes(q.user_id)).map(q => q.id);
+      const keep = (queued ?? []).filter(q => current.includes(q.user_id)).map(q => q.id);
+      if (gone.length) await db.from('whatsapp_messages').delete().in('id', gone).eq('status', 'queued');
+      if (keep.length) await db.from('whatsapp_messages').update({
+        message: msg, ref_id: ref, audio_url, image_url,
+        scheduled_for: sendAt ?? (isQuietNow() ? nextWindowStart() : new Date().toISOString()),
+      }).in('id', keep).eq('status', 'queued');
+    }
+
+    const targets = recipientIds === undefined ? assignees : (assignees ?? []).filter(a => recipientIds.includes(a.user_id));
+    if (!targets?.length) return json({ success: true, sent: 0, failed: 0, scheduled_for: sendAt, message: "No assignees" });
+
+    const { data: profiles } = await db.from('profiles').select('id, phone').in('id', targets.map(a => a.user_id));
 
     let sent = 0, failed = 0;
     for (const p of profiles || []) {
-      (await sendWhatsApp(db, { phone: p.phone, message: msg, user_id: p.id, task_id, kind: "task_assigned", ref_id: body.resend ? `${ref}:reenviar:${crypto.randomUUID()}` : ref, audio_url: task.audio_url, image_url: task.image_urls?.[0] ?? null })) ? sent++ : failed++;
+      (await sendWhatsApp(db, { phone: p.phone, message: msg, user_id: p.id, task_id, kind: "task_assigned", ref_id: body.resend ? `${ref}:reenviar:${crypto.randomUUID()}` : ref, audio_url, image_url, scheduled_for: sendAt })) ? sent++ : failed++;
     }
-    return json({ success: true, sent, failed });
+    return json({ success: true, sent, failed, scheduled_for: sendAt });
   } catch (error) {
     console.error("send-whatsapp error:", error);
     return json({ success: false, error: error instanceof Error ? error.message : "Unknown error" }, 500);

@@ -42,6 +42,8 @@ export interface SendArgs {
   image_url?: string | null;
   /** Skip the 07:00–19:00 quiet-hours check (daily digests already run inside the window). */
   ignoreQuietHours?: boolean;
+  /** Horário agendado (ISO). No futuro: fica "queued" e o flush-whatsapp-queue envia. */
+  scheduled_for?: string | null;
 }
 
 export const QUIET_START = 7;  // first allowed hour (SP)
@@ -144,6 +146,10 @@ export async function sendWhatsApp(db: SupabaseClient, a: SendArgs): Promise<boo
   };
   if (!cleanPhone) { await log("failed", { error: "Telefone não cadastrado" }); return false; }
   if (a.kind && a.ref_id && await alreadySent(db, a.kind, a.ref_id, a.user_id)) return true;
+  if (a.scheduled_for && Date.parse(a.scheduled_for) > Date.now()) {
+    await log("queued", { scheduled_for: a.scheduled_for });
+    return true;
+  }
   if (!a.ignoreQuietHours && !semHorario(a.user_id) && isQuietNow()) {
     await log("queued", { scheduled_for: nextWindowStart() });
     return true;
@@ -172,6 +178,13 @@ export async function alreadySent(db: SupabaseClient, kind: string, ref_id: stri
   if (user_id) q = q.eq("user_id", user_id);
   const { count } = await q;
   return (count ?? 0) > 0;
+}
+
+/** Tarefas cuja mensagem de envio ainda está agendada para depois (o funcionário ainda não recebeu). */
+export async function pendingSendTaskIds(db: SupabaseClient): Promise<Set<string>> {
+  const { data } = await db.from("whatsapp_messages").select("task_id")
+    .eq("kind", "task_assigned").eq("status", "queued").gt("scheduled_for", new Date().toISOString());
+  return new Set((data || []).map((r) => r.task_id as string).filter(Boolean));
 }
 
 export async function getAdmins(db: SupabaseClient) {

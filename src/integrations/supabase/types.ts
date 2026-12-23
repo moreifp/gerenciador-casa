@@ -594,6 +594,7 @@ export type Database = {
           priority: Database["public"]["Enums"]["task_priority"]
           recurrence_days: number[] | null
           recurrence_type: Database["public"]["Enums"]["recurrence_type"]
+          send_time: string | null
           status: Database["public"]["Enums"]["task_status"]
           title: string
           type: Database["public"]["Enums"]["task_type"]
@@ -614,6 +615,7 @@ export type Database = {
           priority?: Database["public"]["Enums"]["task_priority"]
           recurrence_days?: number[] | null
           recurrence_type?: Database["public"]["Enums"]["recurrence_type"]
+          send_time?: string | null
           status?: Database["public"]["Enums"]["task_status"]
           title: string
           type?: Database["public"]["Enums"]["task_type"]
@@ -634,6 +636,7 @@ export type Database = {
           priority?: Database["public"]["Enums"]["task_priority"]
           recurrence_days?: number[] | null
           recurrence_type?: Database["public"]["Enums"]["recurrence_type"]
+          send_time?: string | null
           status?: Database["public"]["Enums"]["task_status"]
           title?: string
           type?: Database["public"]["Enums"]["task_type"]
