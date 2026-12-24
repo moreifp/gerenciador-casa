@@ -8,6 +8,8 @@ on:
     paths-ignore:
       - "supabase/**"
       - "**.md"
+      - "controle-despesas/**"
+      - ".github/workflows/publicar-despesas.yml"
   workflow_dispatch:
 
 concurrency:
