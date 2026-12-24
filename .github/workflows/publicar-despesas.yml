@@ -36,7 +36,12 @@ jobs:
         with:
           node-version: 22
           cache: npm
-          cache-dependency-path: controle-despesas/package-lock.json
+          cache-dependency-path: |
+            package-lock.json
+            controle-despesas/package-lock.json
+      # O build do Despesas usa o postcss.config.js da raiz (tailwind/autoprefixer), então instala a raiz também.
+      - run: npm ci --no-audit --no-fund
+        working-directory: .
       - run: npm ci --no-audit --no-fund
       - run: npx vite build
       - name: Publicar na Cloudflare
